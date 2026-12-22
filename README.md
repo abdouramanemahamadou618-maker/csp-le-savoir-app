@@ -15,18 +15,18 @@ PWA du Complexe Scolaire Privé Le Savoir, Niamey. Cette branche refonte-archite
 profiles, user_roles, academic_years, classes, students, parent_student_links, subjects, teacher_assignments, assessments, grades, attendance, announcements, learning_resources, audit_logs, bulletins, bulletin_lines.
 
 ## Initialisation requise avant le premier test connecté
-1. Dans Supabase Dashboard > Authentication > Users, créer manuellement le premier utilisateur de direction avec un e-mail réel et un mot de passe temporaire.
+1. Dans Supabase Dashboard > Authentication > Users, créer manuellement le premier utilisateur de direction avec son e-mail réel et un mot de passe temporaire. Le premier administrateur pourra se connecter avec cet e-mail réel; les comptes créés ensuite se connecteront avec leur identifiant scolaire.
 2. Dans SQL Editor, remplacer UUID_DU_COMPTE_DIRECTION par l’ID Auth du compte créé, puis exécuter :
 
 ~~~sql
-insert into public.profiles (id, full_name, login_identifier)
-values ('UUID_DU_COMPTE_DIRECTION', 'Direction CSP Le Savoir', 'DIRECTION-CSP');
+insert into public.profiles (id, full_name, login_identifier, contact_email)
+values ('UUID_DU_COMPTE_DIRECTION', 'Direction CSP Le Savoir', 'DIRECTION-CSP', 'ADRESSE_EMAIL_REELLE');
 
 insert into public.user_roles (user_id, role, is_active)
 values ('UUID_DU_COMPTE_DIRECTION', 'direction', true);
 ~~~
 
-3. Se connecter au portail avec DIRECTION-CSP et le mot de passe temporaire.
+3. Se connecter au portail avec l’e-mail réel du premier compte et son mot de passe temporaire.
 4. Depuis Comptes utilisateurs, créer les autres comptes et attribuer les matricules aux élèves / parents.
 5. Créer l’année scolaire, les classes, les matières et les affectations enseignants avant d’ouvrir la saisie des notes.
 
