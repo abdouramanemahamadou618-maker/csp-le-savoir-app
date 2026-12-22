@@ -60,19 +60,34 @@ async function renderView(view){
   return;
  }
  if(view==="students"){
-  const r=await supabase.from("students").select("matricule,full_name,enrollment_status,class_id").order("full_name").limit(250);
-  const rows=(r.data||[]).map(s=>makeRow(["<b>"+esc(s.full_name)+"</b>",'<span class="pill">'+esc(s.matricule)+"</span>",esc(s.class_id||"Non affecté"),esc(s.enrollment_status)]));
+  const [r,cr]=await Promise.all([
+   supabase.from("students").select("matricule,full_name,enrollment_status,class_id,classes(name)").order("full_name").limit(250),
+   supabase.from("classes").select("id,name,cycle").order("level_order")
+  ]);
+  const classOptions=(cr.data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
+  const rows=(r.data||[]).map(s=>makeRow(["<b>"+esc(s.full_name)+"</b>",'<span class="pill">'+esc(s.matricule)+"</span>",esc(s.classes&&s.classes.name||"Non affecté"),esc(s.enrollment_status)]));
   const action=(currentRole==="direction"||currentRole==="secretariat")?'<button class="btn" id="showStudentForm">＋ Nouveau dossier</button>':"";
-  w.innerHTML=head("GESTION SCOLAIRE","Élèves","Dossiers accessibles à votre profil.",action)+
-  '<section class="panel" id="studentFormPanel" hidden><h3>Créer un dossier élève</h3><form id="studentForm" class="form-grid"><div class="field"><label>Nom complet</label><input name="full_name" required maxlength="140"></div><div class="field"><label>Matricule unique</label><input name="matricule" required maxlength="40" placeholder="Ex. CSP2026-001"></div><div class="field"><label>Date de naissance</label><input name="birth_date" type="date"></div><div class="field"><label>Genre</label><select name="gender"><option value="">Non précisé</option><option value="M">Masculin</option><option value="F">Féminin</option><option value="autre">Autre</option></select></div><div class="field wide"><label>Identifiant de classe (facultatif)</label><input name="class_id" placeholder="À renseigner après création des classes"></div><div class="wide"><button class="btn">Enregistrer le dossier</button></div></form><div id="studentFormMessage" class="error"></div></section>'+
-  '<section class="panel">'+(r.error?'<div class="error">'+esc(r.error.message)+'</div>':makeTable(["ÉLÈVE","MATRICULE","CLASSE","STATUT"],rows))+"</section>";
+  w.innerHTML=head("GESTION SCOLAIRE","Élèves","Dossiers et affectations aux classes.",action)+
+  '<section class="panel" id="studentFormPanel" hidden><h3>Créer un dossier élève</h3><form id="studentForm" class="form-grid"><div class="field"><label>Nom complet</label><input name="full_name" required maxlength="140"></div><div class="field"><label>Matricule unique</label><input name="matricule" required maxlength="40" placeholder="Ex. CSP2026-001"></div><div class="field"><label>Date de naissance</label><input name="birth_date" type="date"></div><div class="field"><label>Genre</label><select name="gender"><option value="">Non précisé</option><option value="M">Masculin</option><option value="F">Féminin</option><option value="autre">Autre</option></select></div><div class="field wide"><label>Classe</label><select name="class_id"><option value="">Choisir une classe (facultatif)</option>'+classOptions+'</select></div><div class="wide"><button class="btn">Enregistrer le dossier</button></div></form><div id="studentFormMessage" class="error"></div></section>'+
+  '<section class="panel">'+(r.error||cr.error?'<div class="error">'+esc((r.error||cr.error).message)+'</div>':makeTable(["ÉLÈVE","MATRICULE","CLASSE","STATUT"],rows))+"</section>";
   $("#showStudentForm")?.addEventListener("click",()=>$("#studentFormPanel").hidden=!$("#studentFormPanel").hidden);
   $("#studentForm")?.addEventListener("submit",createStudent);return;
  }
  if(view==="classes"){
-  const r=await supabase.from("classes").select("name,cycle,section,level_order,academic_years(label)").order("level_order");
-  const rows=(r.data||[]).map(c=>makeRow(["<b>"+esc(c.name)+"</b>",esc(c.cycle),esc(c.section||"—"),esc(c.academic_years&&c.academic_years.label||"—")]));
-  w.innerHTML=head("ORGANISATION","Classes","Classes auxquelles votre compte a accès.")+'<section class="panel">'+(r.error?'<div class="error">'+esc(r.error.message)+'</div>':makeTable(["CLASSE","CYCLE","SECTION","ANNÉE"],rows))+"</section>";return;
+  const [r,yr]=await Promise.all([
+   supabase.from("classes").select("id,name,cycle,section,level_order,capacity,academic_years(label)").order("level_order"),
+   supabase.from("academic_years").select("id,label,is_current").eq("is_current",true).maybeSingle()
+  ]);
+  const cycleNames={maternelle:"Maternelle",primaire:"Primaire",college:"Collège",lycee:"Lycée"};
+  const classRows=(r.data||[]).map(c=>makeRow(["<b>"+esc(c.name)+"</b>",esc(cycleNames[c.cycle]||c.cycle),esc(c.section||"—"),esc(c.capacity||"Non définie"),esc(c.academic_years&&c.academic_years.label||"—")]));
+  const canManage=currentRole==="direction";
+  const action=canManage?'<button class="btn" id="showClassForm">＋ Ajouter une classe</button>':"";
+  w.innerHTML=head("ORGANISATION","Classes","Année scolaire active : "+esc(yr.data&&yr.data.label||"Non définie")+".",action)+
+  (canManage?'<section class="panel" id="classFormPanel" hidden><h3>Créer une classe</h3><form id="classForm" class="form-grid"><div class="field"><label>Nom de la classe</label><input name="name" required maxlength="80" placeholder="Ex. 5e"></div><div class="field"><label>Cycle</label><select name="cycle" required><option value="maternelle">Maternelle</option><option value="primaire">Primaire</option><option value="college">Collège</option><option value="lycee">Lycée</option></select></div><div class="field"><label>Ordre du niveau</label><input name="level_order" type="number" min="1" max="20" required value="1"></div><div class="field"><label>Section (si applicable)</label><input name="section" maxlength="10" placeholder="A, C, D…"></div><div class="field"><label>Effectif maximal (facultatif)</label><input name="capacity" type="number" min="1"></div><div class="wide"><button class="btn">Enregistrer la classe</button></div></form><div id="classFormMessage" class="error"></div></section>':"")+
+  '<section class="panel">'+(r.error?'<div class="error">'+esc(r.error.message)+'</div>':makeTable(["CLASSE","CYCLE","SECTION","CAPACITÉ","ANNÉE"],classRows))+"</section>";
+  $("#showClassForm")?.addEventListener("click",()=>$("#classFormPanel").hidden=!$("#classFormPanel").hidden);
+  $("#classForm")?.addEventListener("submit",createClass);
+  return;
  }
  if(view==="accounts"){
   const results=await Promise.all([
@@ -110,6 +125,17 @@ async function manageAccount(userId,action){
  const r=await supabase.functions.invoke("manage-school-user",{body:{user_id:userId,action:action,new_password:newPassword}});
  if(r.error||r.data&&r.data.error){toast((r.data&&r.data.error)||r.error.message);return}
  toast(r.data.message||"Opération effectuée.");await renderView("accounts");
+}
+async function createClass(e){
+ e.preventDefault();
+ if(currentRole!=="direction"){toast("Action réservée à la direction.");return}
+ const f=new FormData(e.currentTarget);
+ const year=await supabase.from("academic_years").select("id").eq("is_current",true).maybeSingle();
+ if(year.error||!year.data){$("#classFormMessage").textContent="Aucune année scolaire active. Contactez l’administrateur.";return}
+ const payload={academic_year_id:year.data.id,name:String(f.get("name")).trim(),cycle:String(f.get("cycle")),level_order:Number(f.get("level_order")),section:String(f.get("section")||"").trim()||null,capacity:f.get("capacity")?Number(f.get("capacity")):null};
+ const r=await supabase.from("classes").insert(payload);
+ if(r.error){$("#classFormMessage").textContent=r.error.message;return}
+ toast("Classe créée.");await renderView("classes");
 }
 async function createStudent(e){
  e.preventDefault();const f=new FormData(e.currentTarget);
