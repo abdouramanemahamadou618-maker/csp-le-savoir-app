@@ -7,7 +7,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const roleNames = {direction:"Direction",secretariat:"Secrétariat",teacher:"Enseignant",student:"Élève",parent:"Parent d'élève"};
 const nav = {
- direction:[["overview","⌂","Tableau de bord"],["students","♙","Élèves"],["classes","▤","Classes"],["accounts","♧","Comptes utilisateurs"],["grades","▥","Notes"],["bulletins","▧","Bulletins"],["attendance","◷","Absences"],["announcements","◉","Annonces"],["resources","▤","Bibliothèque"]],
+ direction:[["overview","⌂","Tableau de bord"],["students","♙","Élèves"],["classes","▤","Classes"],["academic_setup","▦","Matières & enseignants"],["accounts","♧","Comptes utilisateurs"],["grades","▥","Notes"],["bulletins","▧","Bulletins"],["attendance","◷","Absences"],["announcements","◉","Annonces"],["resources","▤","Bibliothèque"]],
  secretariat:[["overview","⌂","Tableau de bord"],["students","♙","Élèves"],["classes","▤","Classes"],["bulletins","▧","Préparer les bulletins"],["attendance","◷","Absences"],["announcements","◉","Annonces"],["resources","▤","Bibliothèque"]],
  teacher:[["overview","⌂","Tableau de bord"],["classes","▤","Mes classes"],["grades","▥","Saisie des notes"],["attendance","◷","Absences"],["announcements","◉","Annonces"],["resources","▤","Ressources"]],
  student:[["overview","⌂","Tableau de bord"],["grades","▥","Mes résultats"],["bulletins","▧","Mes bulletins"],["resources","▤","Cours & bibliothèque"],["announcements","◉","Annonces"]],
@@ -79,7 +79,7 @@ async function renderView(view){
    supabase.from("academic_years").select("id,label,is_current").eq("is_current",true).maybeSingle()
   ]);
   const cycleNames={maternelle:"Maternelle",primaire:"Primaire",college:"Collège",lycee:"Lycée"};
-  const classRows=(r.data||[]).map(c=>makeRow(["<b>"+esc(c.name)+"</b>",esc(cycleNames[c.cycle]||c.cycle),esc(c.section||"—"),esc(c.capacity||"Non définie"),esc(c.academic_years&&c.academic_years.label||"—")]));
+  let classData=r.data||[];if(currentRole==="teacher"){const a=await supabase.from("teacher_assignments").select("class_id").eq("teacher_user_id",currentUser.id);const ids=[...new Set((a.data||[]).map(x=>x.class_id))];classData=classData.filter(c=>ids.includes(c.id));}const classRows=classData.map(c=>makeRow(["<b>"+esc(c.name)+"</b>",esc(cycleNames[c.cycle]||c.cycle),esc(c.section||"—"),esc(c.capacity||"Non définie"),esc(c.academic_years&&c.academic_years.label||"—")]));
   const canManage=currentRole==="direction";
   const action=canManage?'<button class="btn" id="showClassForm">＋ Ajouter une classe</button>':"";
   w.innerHTML=head("ORGANISATION","Classes","Année scolaire active : "+esc(yr.data&&yr.data.label||"Non définie")+".",action)+
@@ -102,6 +102,31 @@ async function renderView(view){
   $("#showAccountForm")?.addEventListener("click",()=>$("#accountFormPanel").hidden=!$("#accountFormPanel").hidden);
   $("#accountForm")?.addEventListener("submit",createAccount);
   w.querySelectorAll(".account-action").forEach(b=>b.addEventListener("click",()=>manageAccount(b.dataset.id,b.dataset.action)));
+  return;
+ }
+ if(view==="academic_setup"){
+  const [yr,cl,sub,prof,roles,assign]=await Promise.all([
+   supabase.from("academic_years").select("id,label").eq("is_current",true).maybeSingle(),
+   supabase.from("classes").select("id,name").order("level_order"),
+   supabase.from("subjects").select("id,name,short_code,default_coefficient").order("name"),
+   supabase.from("profiles").select("id,full_name").order("full_name"),
+   supabase.from("user_roles").select("user_id").eq("role","teacher").eq("is_active",true),
+   supabase.from("teacher_assignments").select("id,teacher_user_id,class_id,subject_id,profiles:profiles!teacher_assignments_teacher_user_id_fkey(full_name),classes(name),subjects(name)").order("created_at",{ascending:false})
+  ]);
+  const teacherIds=new Set((roles.data||[]).map(x=>x.user_id)),teachers=(prof.data||[]).filter(x=>teacherIds.has(x.id));
+  w.innerHTML=head("PARAMÉTRAGE PÉDAGOGIQUE","Matières & enseignants","Année active : "+esc(yr.data&&yr.data.label||"non définie")+". Configurez les matières puis attribuez les enseignants aux classes.")+
+   '<div class="grid2"><section class="panel"><h3>Ajouter une matière</h3><form id="subjectForm"><div class="field"><label>Nom de la matière</label><input name="name" required maxlength="100" placeholder="Ex. Mathématiques"></div><div class="field"><label>Code (facultatif)</label><input name="short_code" maxlength="20" placeholder="MATH"></div><div class="field"><label>Coefficient indicatif (facultatif)</label><input name="default_coefficient" type="number" min="0.1" step="0.1" placeholder="À confirmer par la direction"></div><button class="btn">Ajouter la matière</button><div id="subjectMessage" class="error"></div></form></section><section class="panel"><h3>Attribuer un enseignant</h3><form id="assignmentForm"><div class="field"><label>Enseignant</label><select name="teacher_user_id" required><option value="">Choisir</option>'+teachers.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.full_name)+'</option>').join("")+'</select></div><div class="field"><label>Classe</label><select name="class_id" required><option value="">Choisir</option>'+((cl.data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join(""))+'</select></div><div class="field"><label>Matière</label><select name="subject_id" required><option value="">Choisir</option>'+((sub.data||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join(""))+'</select></div><button class="btn">Enregistrer l’affectation</button><div id="assignmentMessage" class="error"></div></form></section></div>'+
+   '<section class="panel"><h3>Matières enregistrées</h3>'+(sub.error?'<div class="error">'+esc(sub.error.message)+'</div>':makeTable(["MATIÈRE","CODE","COEFFICIENT INDICATIF"],(sub.data||[]).map(x=>makeRow([esc(x.name),esc(x.short_code||"—"),esc(x.default_coefficient||"À définir")]))))+'</section>'+
+   '<section class="panel"><h3>Affectations des enseignants</h3>'+(assign.error?'<div class="error">'+esc(assign.error.message)+'</div>':makeTable(["ENSEIGNANT","CLASSE","MATIÈRE"],(assign.data||[]).map(x=>makeRow([esc(x.profiles&&x.profiles.full_name||"Enseignant"),esc(x.classes&&x.classes.name||"—"),esc(x.subjects&&x.subjects.name||"—")]))))+'</section>';
+  $('#subjectForm').addEventListener("submit",async ev=>{
+   ev.preventDefault();const fd=new FormData(ev.currentTarget),payload={name:String(fd.get("name")).trim(),short_code:String(fd.get("short_code")||"").trim().toUpperCase()||null,default_coefficient:fd.get("default_coefficient")?Number(fd.get("default_coefficient")):null};
+   const r=await supabase.from("subjects").insert(payload);if(r.error){$('#subjectMessage').textContent=r.error.message;return}toast("Matière ajoutée.");await renderView("academic_setup");
+  });
+  $('#assignmentForm').addEventListener("submit",async ev=>{
+   ev.preventDefault();if(!yr.data){$('#assignmentMessage').textContent="Aucune année scolaire active.";return}
+   const fd=new FormData(ev.currentTarget),payload={teacher_user_id:String(fd.get("teacher_user_id")),class_id:String(fd.get("class_id")),subject_id:String(fd.get("subject_id")),academic_year_id:yr.data.id,created_by:currentUser.id};
+   const r=await supabase.from("teacher_assignments").insert(payload);if(r.error){$('#assignmentMessage').textContent=r.error.message;return}toast("Affectation enregistrée.");await renderView("academic_setup");
+  });
   return;
  }
  if(view==="grades"){
