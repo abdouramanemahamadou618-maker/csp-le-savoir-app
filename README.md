@@ -1,25 +1,41 @@
-# CSP Le Savoir — portail numérique éducatif
+# CSP Le Savoir — portail scolaire sécurisé
 
-Première version front-end responsive et installable (PWA) du Complexe Scolaire Privé Le Savoir, Niamey.
+PWA du Complexe Scolaire Privé Le Savoir, Niamey. Cette branche refonte-architecture-csp contient la nouvelle interface marron et blanc et sa connexion au projet Supabase dédié.
 
-## Inclus
-- Interface responsive pour ordinateur et Android.
-- Navigation : élèves, classes, enseignants, préinscriptions, notes et bulletins, absences, annonces, messages et calendrier.
-- Aperçu interactif des profils Direction, Enseignant, Parent et Élève.
-- Manifest PWA, icône et service worker avec mise en cache de l'interface.
-- Identité visuelle bleu marine `#0B1C3A`, vert `#059669` et blanc.
+## Architecture
+- Projet Supabase indépendant : wdmygqrafluvlhhqenep (région eu-west-3).
+- Authentification par identifiant/matricule et mot de passe. Les identifiants sont transformés côté application en alias Auth internes sur le domaine réservé .invalid; aucun e-mail réel n’est requis pour la connexion.
+- Rôles : direction, secrétariat, enseignant, élève, parent.
+- Création des comptes via Edge Function create-school-user, protégée par JWT et réservée aux comptes portant le rôle direction.
+- Suspension, réactivation et réinitialisation des mots de passe via Edge Function manage-school-user, réservée à la direction.
+- Pour un élève, l’identifiant doit correspondre à un matricule déjà créé dans students. Pour un parent, plusieurs matricules peuvent être rattachés à un seul compte.
+- RLS activée sur toutes les tables exposées du schéma public; aucun rôle ne peut s’attribuer lui-même un rôle administratif.
+- Notes, bulletins, absences, ressources, annonces et journal d’audit sont préparés dans la base.
 
-## État
-Cette version est une maquette front-end. Les chiffres, activités et événements affichés sont fictifs. La sélection de profil est uniquement une démonstration : aucune authentification n'est active, aucun dossier réel n'est stocké.
+## Tables
+profiles, user_roles, academic_years, classes, students, parent_student_links, subjects, teacher_assignments, assessments, grades, attendance, announcements, learning_resources, audit_logs, bulletins, bulletin_lines.
 
-## Avant production
-1. Créer et configurer le projet Supabase.
-2. Mettre en place l'authentification et les politiques RLS par rôle et par élève.
-3. Créer les modules de gestion et connecter les données réelles.
-4. Tester les droits avec des comptes séparés.
-5. Valider le contenu avec la direction avant publication.
-6. Déployer sur un hébergement HTTPS.
+## Initialisation requise avant le premier test connecté
+1. Dans Supabase Dashboard > Authentication > Users, créer manuellement le premier utilisateur de direction avec son e-mail réel et un mot de passe temporaire. Le premier administrateur pourra se connecter avec cet e-mail réel; les comptes créés ensuite se connecteront avec leur identifiant scolaire.
+2. Dans SQL Editor, remplacer UUID_DU_COMPTE_DIRECTION par l’ID Auth du compte créé, puis exécuter :
 
-Les photographies réelles de l'établissement seront ajoutées lors d'une prochaine mise à jour.
+~~~sql
+insert into public.profiles (id, full_name, login_identifier, contact_email)
+values ('UUID_DU_COMPTE_DIRECTION', 'Direction CSP Le Savoir', 'DIRECTION-CSP', 'ADRESSE_EMAIL_REELLE');
 
-Conçu pour CSP Le Savoir — AMSSS Technological Innovation.
+insert into public.user_roles (user_id, role, is_active)
+values ('UUID_DU_COMPTE_DIRECTION', 'direction', true);
+~~~
+
+3. Se connecter au portail avec l’e-mail réel du premier compte et son mot de passe temporaire.
+4. Depuis Comptes utilisateurs, créer les autres comptes et attribuer les matricules aux élèves / parents.
+5. Créer l’année scolaire, les classes, les matières et les affectations enseignants avant d’ouvrir la saisie des notes.
+
+## Important
+- Le calcul des moyennes, coefficients, arrondis, rangs et décisions de bulletin n’est pas activé : les règles officielles de l’établissement doivent d’abord être confirmées.
+- Les bulletins ne sont pas calculés automatiquement ni exportés en PDF à ce stade.
+- Les chiffres fictifs de l’ancienne maquette ont été retirés.
+- La publication sur le site en production n’est pas effectuée par cette branche. Tester d’abord la branche et les comptes de test.
+- Le logo institutionnel secondaire (armoiries du Niger ou logo ministériel) n’est pas encore intégré : utiliser uniquement un fichier officiel validé par l’établissement.
+
+Conçu par AMSSS Technological Innovation.
