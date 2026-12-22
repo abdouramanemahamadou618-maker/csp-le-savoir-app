@@ -1,19 +1,12 @@
 {
   "name": "CSP Le Savoir — Portail scolaire",
   "short_name": "CSP Le Savoir",
-  "description": "Portail numérique éducatif du Complexe Scolaire Privé Le Savoir.",
+  "description": "Portail numérique éducatif sécurisé du Complexe Scolaire Privé Le Savoir.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f7fa",
-  "theme_color": "#0b1c3a",
+  "background_color": "#f6f1eb",
+  "theme_color": "#70452f",
   "lang": "fr",
-  "icons": [
-    {
-      "src": "assets/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  "icons": [{"src":"assets/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
 }
