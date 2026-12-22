@@ -120,8 +120,9 @@ async function createAccount(e){
 $("#loginForm").addEventListener("submit",async e=>{
  e.preventDefault();setBusy(true);$("#loginMessage").classList.add("hidden");
  const identifier=$("#loginId").value.trim(),password=$("#loginPassword").value;
- if(!/^[A-Za-z0-9._-]{3,60}$/.test(identifier)){showLogin("Identifiant invalide. Vérifiez le matricule ou l’identifiant fourni.");setBusy(false);return}
- const r=await supabase.auth.signInWithPassword({email:accountEmail(identifier),password:password});
+ const isEmail=identifier.includes("@");
+ if(!isEmail&&!/^[A-Za-z0-9._-]{3,60}$/.test(identifier)){showLogin("Identifiant invalide. Vérifiez le matricule ou l’identifiant fourni.");setBusy(false);return}
+ const r=await supabase.auth.signInWithPassword({email:isEmail?identifier:accountEmail(identifier),password:password});
  if(r.error){showLogin("Connexion impossible. Vérifiez votre identifiant et votre mot de passe.");setBusy(false);return}
  await enterApp(r.data.user);setBusy(false);
 });
