@@ -7,6 +7,7 @@ PWA du Complexe Scolaire Privé Le Savoir, Niamey. Cette branche refonte-archite
 - Authentification par identifiant/matricule et mot de passe. Les identifiants sont transformés côté application en alias Auth internes sur le domaine réservé .invalid; aucun e-mail réel n’est requis pour la connexion.
 - Rôles : direction, secrétariat, enseignant, élève, parent.
 - Création des comptes via Edge Function create-school-user, protégée par JWT et réservée aux comptes portant le rôle direction.
+- Suspension, réactivation et réinitialisation des mots de passe via Edge Function manage-school-user, réservée à la direction.
 - Pour un élève, l’identifiant doit correspondre à un matricule déjà créé dans students. Pour un parent, plusieurs matricules peuvent être rattachés à un seul compte.
 - RLS activée sur toutes les tables exposées du schéma public; aucun rôle ne peut s’attribuer lui-même un rôle administratif.
 - Notes, bulletins, absences, ressources, annonces et journal d’audit sont préparés dans la base.
