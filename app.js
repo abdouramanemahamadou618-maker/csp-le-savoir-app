@@ -41,6 +41,7 @@ async function enterApp(user){
 function renderNavigation(){
  $("#navigation").innerHTML=nav[currentRole].map(x=>'<button data-view="'+x[0]+'" class="'+(currentView===x[0]?"active":"")+'"><span class="ico">'+x[1]+'</span>'+x[2]+'</button>').join("");
  $("#navigation").querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>renderView(b.dataset.view)));
+ $("#mobileDock")?.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>renderView(b.dataset.view)));
 }
 function head(eyebrow,title,desc,action){return '<div class="page-head"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1><p>'+desc+'</p></div>'+(action||"")+'</div>'}
 function makeRow(cells){return "<tr>"+cells.map(c=>"<td>"+c+"</td>").join("")+"</tr>"}
@@ -49,14 +50,31 @@ async function countRows(name){const r=await supabase.from(name).select("*",{cou
 
 async function renderView(view){
  currentView=view;renderNavigation();
+ $("#mobileDock")?.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
  const selected=nav[currentRole].find(x=>x[0]===view);$("#breadcrumb").textContent=selected?selected[2]:"Espace scolaire";
  const w=$("#workspace");w.innerHTML='<div class="empty">Chargement…</div>';
  if(view==="overview"){
   const counts=await Promise.all([countRows("students"),countRows("classes"),countRows("announcements"),countRows("bulletins")]);
   const first=(currentProfile.full_name||"").split(" ")[0];
-  w.innerHTML=head("ESPACE "+roleNames[currentRole].toUpperCase(),"Bonjour, "+esc(first)+" ✦","Bienvenue dans votre espace scolaire.")+
-  '<div class="stats"><article class="stat"><small>'+(currentRole==="direction"||currentRole==="secretariat"?"Élèves enregistrés":"Dossiers accessibles")+'</small><strong>'+counts[0]+'</strong><span>Données visibles selon vos droits</span></article><article class="stat"><small>Classes</small><strong>'+counts[1]+'</strong><span>Année scolaire</span></article><article class="stat"><small>Annonces publiées</small><strong>'+counts[2]+'</strong><span>Informations de l’établissement</span></article><article class="stat"><small>Bulletins</small><strong>'+counts[3]+'</strong><span>Selon votre autorisation</span></article></div>'+
-  '<div class="grid2"><section class="panel"><div class="eyebrow">ACCÈS PERSONNEL</div><h3>Votre espace est sécurisé</h3><p>Les informations affichées dépendent de votre rôle et des dossiers auxquels votre compte est rattaché. Les droits sont contrôlés dans la base de données, pas uniquement dans l’interface.</p></section><section class="panel"><div class="eyebrow">INFORMATION</div><h3>Bienvenue au CSP Le Savoir</h3><p>Retrouvez les informations, ressources et suivis scolaires autorisés pour votre profil.</p></section></div>';
+  const roleLabel=roleNames[currentRole]||"Utilisateur";
+  w.innerHTML=
+  '<section class="welcome-hero"><div class="hero-kicker">COMPLEXE SCOLAIRE PRIVÉ · NIAMEY</div><h1>Construisez votre avenir<br>au CSP Le Savoir</h1><p>Un espace numérique pour apprendre, suivre sa scolarité et rester connecté à la communauté éducative.</p><div class="hero-actions"><button class="hero-primary" data-go="profile">Mon espace <span>→</span></button><button class="hero-secondary" data-go="classes">Nos classes</button></div><div class="hero-orbit"></div></section>'+
+  '<button class="welcome-card" data-go="profile"><span class="welcome-icon">♙</span><span class="welcome-copy"><b>Bonjour, '+esc(first)+'</b><small>'+esc(roleLabel)+' · Scolarité, notes, absences et informations</small></span><span class="welcome-arrow">→</span></button>'+
+  '<div class="section-title"><i></i><h2>Le CSP Le Savoir en chiffres</h2></div>'+
+  '<div class="stats dashboard-stats"><article class="stat stat-primary"><span class="stat-symbol">♙</span><strong>'+counts[0]+'</strong><small>élèves enregistrés</small></article><article class="stat stat-gold"><span class="stat-symbol">▤</span><strong>'+counts[1]+'</strong><small>classes organisées</small></article><article class="stat"><span class="stat-symbol">◉</span><strong>'+counts[2]+'</strong><small>annonces publiées</small></article><article class="stat"><span class="stat-symbol">▧</span><strong>'+counts[3]+'</strong><small>bulletins enregistrés</small></article></div>'+
+  '<div class="dashboard-shortcuts"><button data-go="classes"><span>▤</span><b>Classes</b><small>Cycles et niveaux</small></button><button data-go="announcements"><span>◉</span><b>Actualités</b><small>Informations scolaires</small></button><button data-go="resources"><span>▧</span><b>Bibliothèque</b><small>Ressources pédagogiques</small></button></div>';
+  w.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>renderView(b.dataset.go)));
+  return;
+ }
+ if(view==="profile"){
+  w.innerHTML=head("MON ESPACE","Mon profil","Informations du compte connecté.")+
+   '<section class="profile-card"><div class="profile-avatar">'+esc((currentProfile.full_name||"U").trim().charAt(0).toUpperCase())+'</div><h2>'+esc(currentProfile.full_name||"Utilisateur")+'</h2><p>'+esc(roleNames[currentRole]||"Compte scolaire")+'</p><div class="profile-detail"><span>Identifiant</span><b>'+esc(currentProfile.login_identifier||"—")+'</b></div><div class="profile-detail"><span>Contact</span><b>'+esc(currentProfile.phone||"Non renseigné")+'</b></div><button class="btn ghost" id="profileLogout">Se déconnecter</button></section>';
+  $("#profileLogout").addEventListener("click",async()=>{await supabase.auth.signOut();currentUser=null;currentProfile=null;currentRole=null;showLogin("Vous êtes déconnecté.")});
+  return;
+ }
+ if(view==="contact"){
+  w.innerHTML=head("NOUS CONTACTER","Contact & assistance","Le secrétariat du CSP Le Savoir peut vous accompagner.")+
+   '<section class="profile-card contact-card"><div class="contact-symbol">✉</div><h2>Besoin d’aide ?</h2><p>Pour toute question concernant les inscriptions, les comptes, les notes ou le suivi scolaire, adressez-vous directement au secrétariat de l’établissement.</p><div class="inline-note">Les coordonnées téléphoniques et électroniques de l’établissement seront affichées ici dès qu’elles auront été confirmées.</div></section>';
   return;
  }
  if(view==="students"){
