@@ -80,12 +80,14 @@ async function renderView(view){
    supabase.from("user_roles").select("user_id,role,is_active")
   ]);
   const profiles=results[0].data||[],roles=results[1].data||[];
-  const rows=profiles.map(p=>{const rs=roles.filter(x=>x.user_id===p.id).map(x=>roleNames[x.role]||x.role).join(", ");return makeRow(["<b>"+esc(p.full_name)+"</b>",esc(p.login_identifier||"—"),esc(rs||"Aucun rôle"),esc(p.contact_email||"—")])});
+  const rows=profiles.map(p=>{const pr=roles.filter(x=>x.user_id===p.id);const rs=pr.map(x=>(roleNames[x.role]||x.role)+(x.is_active?"":" (suspendu)")).join(", ");const active=pr.some(x=>x.is_active);return makeRow(["<b>"+esc(p.full_name)+"</b>",esc(p.login_identifier||"—"),esc(rs||"Aucun rôle"),esc(p.contact_email||"—"),'<button class="btn ghost account-action" data-action="'+(active?"suspend":"reactivate")+'" data-id="'+esc(p.id)+'">'+(active?"Suspendre":"Réactiver")+'</button> <button class="btn ghost account-action" data-action="reset_password" data-id="'+esc(p.id)+'">Réinitialiser</button>'])});
   w.innerHTML=head("ADMINISTRATION","Comptes utilisateurs","Créer les accès individuels et attribuer les profils scolaires.",'<button class="btn" id="showAccountForm">＋ Créer un compte</button>')+
   '<section class="panel" id="accountFormPanel" hidden><h3>Attribuer un compte</h3><form id="accountForm" class="form-grid"><div class="field"><label>Nom complet</label><input name="full_name" required maxlength="140"></div><div class="field"><label>Identifiant</label><input name="identifier" required maxlength="60" placeholder="Ex. CSP-ENS-001"></div><div class="field"><label>Profil</label><select name="role"><option value="student">Élève</option><option value="teacher">Enseignant</option><option value="parent">Parent</option><option value="secretariat">Secrétariat</option><option value="direction">Direction</option></select></div><div class="field"><label>Mot de passe initial</label><input name="password" type="password" minlength="10" required></div><div class="field wide"><label>Matricule(s) à rattacher (obligatoire pour élève et parent)</label><input name="matricules" placeholder="CSP2026-001, CSP2026-002"></div><div class="field wide"><label>E-mail de contact (facultatif)</label><input name="contact_email" type="email"></div><div class="wide"><div class="inline-note">Pour un élève, l’identifiant doit être exactement son matricule. Pour un parent, indiquez tous les matricules de ses enfants, séparés par des virgules.</div><button class="btn">Créer le compte sécurisé</button></div></form><div id="accountFormMessage" class="error"></div></section>'+
-  '<section class="panel">'+(results[0].error||results[1].error?'<div class="error">'+esc((results[0].error||results[1].error).message)+'</div>':makeTable(["UTILISATEUR","IDENTIFIANT","PROFIL(S)","CONTACT"],rows))+"</section>";
+  '<section class="panel">'+(results[0].error||results[1].error?'<div class="error">'+esc((results[0].error||results[1].error).message)+'</div>':makeTable(["UTILISATEUR","IDENTIFIANT","PROFIL(S)","CONTACT","ACTIONS"],rows))+"</section>";
   $("#showAccountForm")?.addEventListener("click",()=>$("#accountFormPanel").hidden=!$("#accountFormPanel").hidden);
-  $("#accountForm")?.addEventListener("submit",createAccount);return;
+  $("#accountForm")?.addEventListener("submit",createAccount);
+  w.querySelectorAll(".account-action").forEach(b=>b.addEventListener("click",()=>manageAccount(b.dataset.id,b.dataset.action)));
+  return;
  }
  const configs={
   grades:{table:"grades",select:"score,student_id,assessment_id,validated_at,students(full_name,matricule),assessments(title,max_score)",headers:["ÉLÈVE","ÉVALUATION","NOTE","VALIDATION"],map:r=>[esc(r.students&&r.students.full_name||"—"),esc(r.assessments&&r.assessments.title||"—"),r.score+"/"+(r.assessments&&r.assessments.max_score||"—"),r.validated_at?'<span class="pill">Validée</span>':'<span class="pill">En attente</span>']},
@@ -100,6 +102,14 @@ async function renderView(view){
  const rows=(r.data||[]).map(x=>makeRow(cfg.map(x)));
  const titles={grades:"Notes et évaluations",bulletins:"Bulletins scolaires",attendance:"Absences et retards",announcements:"Annonces de l’établissement",resources:"Bibliothèque numérique"};
  w.innerHTML=head("SUIVI SCOLAIRE",titles[view],"Informations visibles selon vos autorisations.")+'<section class="panel">'+(r.error?'<div class="error">'+esc(r.error.message)+'</div>':makeTable(cfg.headers,rows))+"</section>";
+}
+async function manageAccount(userId,action){
+ let newPassword="";
+ if(action==="reset_password"){newPassword=window.prompt("Saisissez le nouveau mot de passe temporaire (10 caractères minimum) :")||"";if(newPassword.length<10){toast("Mot de passe trop court.");return}}
+ else if(!window.confirm(action==="suspend"?"Suspendre ce compte et bloquer ses accès ?":"Réactiver ce compte ?"))return;
+ const r=await supabase.functions.invoke("manage-school-user",{body:{user_id:userId,action:action,new_password:newPassword}});
+ if(r.error||r.data&&r.data.error){toast((r.data&&r.data.error)||r.error.message);return}
+ toast(r.data.message||"Opération effectuée.");await renderView("accounts");
 }
 async function createStudent(e){
  e.preventDefault();const f=new FormData(e.currentTarget);
